@@ -13,7 +13,27 @@ export async function loadPlan() {
   // Workouts you removed yourself stay stored (for undo) but are hidden everywhere.
   const workouts = all.filter((w) => w.status !== 'removed');
   workouts.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { plan: plan || null, workouts };
+  return { plan: plan ? withWeekTotals(plan, workouts) : null, workouts };
+}
+
+/**
+ * Planned kilometres per week, counted from the workouts as they are now.
+ * The planner stores a total per week when it builds the plan, but workouts
+ * can move to another week, be removed, shortened or replaced by rest
+ * afterwards. Recomputing here keeps every screen in step with the workouts.
+ */
+export function weekPlannedKm(week, workouts) {
+  const end = addDaysIso(week.start, 7);
+  const km = workouts
+    .filter((w) => w.date >= week.start && w.date < end && !w.test && !['cancelled', 'removed'].includes(w.status))
+    .reduce((sum, w) => sum + (w.km || 0), 0);
+  return Math.round(km * 10) / 10;
+}
+
+/** A copy of the plan whose weeks carry up-to-date planned kilometres. */
+export function withWeekTotals(plan, workouts) {
+  if (!plan.weeks) return plan;
+  return { ...plan, weeks: plan.weeks.map((wk) => ({ ...wk, plannedKm: weekPlannedKm(wk, workouts) })) };
 }
 
 /**
